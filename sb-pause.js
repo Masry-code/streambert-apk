@@ -29,6 +29,7 @@
       // opacity 0 over the video made the GPU blur every frame (lag, 21 Nov).
       const hide = () => {
         clearTimeout(timer); timer = 0;
+        stopSlides();
         const box = root && root.querySelector(".w");
         if (!box) return;
         box.classList.remove("on");
@@ -93,6 +94,106 @@
           try { c.getContext("2d").clearRect(0, 0, c.width, c.height); } catch {}
         }
       };
+      // N21 slideshow: still paused 10 s after the screen showed -> the title's pictures, a plain
+      // fade every 6 s. The next picture is loaded + decoded before its fade; one that fails is
+      // skipped; none -> the blurred still stays. Nothing runs while playing.
+      const slideStep = function nextSlideAction(state, now, count) {
+  if (!state || !(count > 0)) return { show: false, state };
+  if (!state.at) {
+    if (now - state.since < 10000) return { show: false, state };
+    return { show: true, state: { since: state.since, at: now, n: 1 } };
+  }
+  if (count < 2 || now - state.at < 6000) return { show: false, state };
+  return { show: true, state: { since: state.since, at: now, n: state.n + 1 } };
+};
+      const layoutOf = function slideLayout(imageAspect, screenAspect) {
+  if (!(imageAspect > 0) || !(screenAspect > 0)) return "fit-blur";
+  const poster = imageAspect < 1;
+  const wideScreen = screenAspect >= 1;
+  if (poster) return wideScreen ? "poster-right" : "cover";
+  return wideScreen ? "cover" : "fit-blur";
+};
+      let sTick = 0, sState = null, sList = [], sNext = null, sAsked = false, sDone = 0;
+      const stopSlides = () => {
+        clearInterval(sTick); sTick = 0; sState = null; sNext = null; sAsked = false;
+        clearTimeout(sDone);
+        if (root) for (const s of root.querySelectorAll(".s")) s.classList.remove("on", "top");
+      };
+      const preload = (i) => {
+        const it = sList[i];
+        if (!it) { sNext = null; return; }
+        const img = new Image();
+        const mine = { i, img, ok: false };
+        sNext = mine;
+        img.onload = () => {
+          const d = img.decode ? img.decode() : Promise.resolve();
+          d.then(() => { mine.ok = true; }, () => { mine.ok = true; });
+        };
+        img.onerror = () => {
+          if (sNext !== mine) return;
+          sList.splice(i, 1);
+          if (sList.length) preload(i % sList.length); else sNext = null;
+        };
+        img.src = it.url;
+      };
+      const fadeTo = (img) => {
+        const layers = root ? root.querySelectorAll(".s") : [];
+        if (layers.length < 2) return;
+        const old = root.querySelector(".s.top");
+        const nxt = old === layers[0] ? layers[1] : layers[0];
+        const lay = layoutOf(img.naturalWidth / img.naturalHeight, innerWidth / innerHeight);
+        nxt.className = "s " + lay;
+        const f = nxt.querySelector(".sf");
+        if (f) f.src = img.src;
+        const c = nxt.querySelector(".sb");
+        if (c && lay !== "cover") {
+          try {
+            // The blurred copy is drawn ONCE, small, into a canvas - no live CSS blur (lag, 21 Nov).
+            const W = Math.max(1, Math.round(innerWidth / 16)), H = Math.max(1, Math.round(innerHeight / 16));
+            c.width = W; c.height = H;
+            const g = c.getContext("2d");
+            const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+            g.filter = "blur(1.5px) brightness(.45)";
+            g.drawImage(img, (W - img.naturalWidth * s) / 2, (H - img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s);
+          } catch {}
+        }
+        nxt.classList.add("top");
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          nxt.classList.add("on");
+          if (old) old.classList.remove("top");
+          clearTimeout(sDone);
+          sDone = setTimeout(() => { if (old && !old.classList.contains("top")) old.classList.remove("on"); }, 1100);
+        }));
+      };
+      const tickSlides = () => {
+        if (!sState || !sList.length) return;
+        // The first picture is fetched a little before it is due - a short pause loads nothing.
+        if (!sNext && !sAsked) {
+          if (Date.now() - sState.since >= 7000) { sAsked = true; preload(0); }
+          return;
+        }
+        if (!sNext || !sNext.ok) return;
+        const r = slideStep(sState, Date.now(), sList.length);
+        if (!r.show) return;
+        sState = r.state;
+        const cur = sNext;
+        fadeTo(cur.img);
+        if (sList.length > 1) preload((cur.i + 1) % sList.length); else sNext = null;
+      };
+      const startSlides = () => {
+        stopSlides();
+        let list = [];
+        try { list = JSON.parse((root && root.querySelector(".w") || {}).getAttribute?.("data-slides") || "[]"); } catch {}
+        sList = Array.isArray(list) ? list.slice() : [];
+        // Reshuffled on every pause.
+        for (let i = sList.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = sList[i]; sList[i] = sList[j]; sList[j] = t;
+        }
+        if (!sList.length) return;
+        sState = { since: Date.now(), at: 0, n: 0 };
+        sTick = setInterval(tickSlides, 500);
+      };
       const show = (v) => {
         if (!w.__sbPauseHtml || !ok(v)) return;
         vid = v;
@@ -103,10 +204,11 @@
         box.classList.add("vis");
         paint();
         requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("on")));
+        startSlides();
       };
       const shown = () => !!(root && root.querySelector(".w.on"));
       w.__sbPauseHide = hide;
-      w.__sbPauseRedraw = () => { if (shown()) { drawn = ""; draw(); paint(); const b = root.querySelector(".w"); if (b) b.classList.add("vis", "on"); } };
+      w.__sbPauseRedraw = () => { if (shown()) { drawn = ""; draw(); paint(); const b = root.querySelector(".w"); if (b) b.classList.add("vis", "on"); startSlides(); } };
       const onPause = (e) => {
         const v = e.target;
         if (!v || v.tagName !== "VIDEO") return;

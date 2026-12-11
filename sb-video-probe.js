@@ -27,7 +27,7 @@
     /* + the TV control bar's state: volume, mute and the levels Quality can set. */
     var q = sbQuality(jwNow(), hlsNow());
     try {
-      window.top.postMessage({ __sbVideo: 1, t: v.currentTime, d: v.duration, paused: v.paused, seekAt: seekAt, seekTo: seekTo, h: v.videoHeight || 0,
+      window.top.postMessage({ __sbVideo: 1, href: (typeof location !== "undefined" ? String(location.href) : "").slice(0, 400), t: v.currentTime, d: v.duration, paused: v.paused, seekAt: seekAt, seekTo: seekTo, h: v.videoHeight || 0,
         vol: v.volume, muted: !!v.muted, q: q ? q.levels : null, qi: q ? q.current : -1 }, "*");
     } catch (e) {}
   }, 1000);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { judge } from "./judge.mjs";
+import { due } from "./due.mjs";
 
 let n = 0;
 const is = (got, want, why) => { assert.deepEqual(got, want, why); n++; };
@@ -43,4 +44,14 @@ is(judge(s, run({ ...good }), [], day(20), "github").down, [], "a two week old o
 // the file as 1.1.125 wrote it, before there were places
 is(judge({ at: day(0), down: ["x"], state: { x: { played: day(0), missed: 2 } } }, run(good), [], day(1), "github").down, ["x"], "the old file is the laptop's");
 is(Array.isArray(g.down) && Date.parse(g.at) > 0, true, "what the apps read is still there");
+// when a scheduled run has work to do
+const last = (at) => ({ at: day(5), places: { github: { at }, laptop: { at: day(5) } } });
+const T = Date.parse(day(5));
+is(due(last(day(5)), "github", "schedule", T + 8.9 * 3600e3), "no", "checked under 9 hours ago");
+is(due(last(day(5)), "github", "schedule", T + 9 * 3600e3), "yes", "9 hours ago");
+is(due(last(day(5)), "github", "workflow_dispatch", T + 60e3), "yes", "by hand: always");
+is(due(last(day(4)), "github", "schedule", T + 60e3), "yes", "a check on the laptop does not count for GitHub");
+is(due(null, "github", "schedule", T), "yes", "no list to read");
+is(due(last("junk"), "github", "schedule", T), "yes", "a time that is no time");
+is(due(last(day(9)), "github", "schedule", T), "yes", "a time in the future does not stop it for ever");
 console.log(`judge: ${n} passed`);

@@ -1,9 +1,11 @@
-# The server watchdog: twice a day it plays a film and an episode, muted, on every direct server and writes the dead ones to
+# The server watchdog: two or three times a day it plays a film and an episode, muted, on every direct server and writes the dead ones to
 # servers.json on the project's page. The apps read that file at start (src/utils/serverNews.js) and hide those servers.
 name: servers
 on:
   schedule:
-    - cron: "17 3,15 * * *"
+    # GitHub delays or drops scheduled runs when it is busy, without a word (24 Dec 2026: the first one never came). So: a chance
+    # every two hours, and the job stops at once while the last check is under 9 hours old (due.mjs).
+    - cron: "13 1-23/2 * * *"
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,20 +16,31 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Is a check due
+        id: due
+        run: |
+          git fetch -q --depth=1 origin gh-pages
+          git show FETCH_HEAD:servers.json > "$RUNNER_TEMP/last.json" || true
+          echo "go=$(node watchdog/due.mjs "$RUNNER_TEMP/last.json" github ${{ github.event_name }})" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
+        if: steps.due.outputs.go != 'no'
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+        if: steps.due.outputs.go != 'no'
         working-directory: watchdog
       - run: node judge-tests.mjs
+        if: steps.due.outputs.go != 'no'
         working-directory: watchdog
       - name: Play on every server, three at a time
+        if: steps.due.outputs.go != 'no'
         run: |
           for g in 0 1 2; do xvfb-run -a npx electron check.js results-$g.json --group=$g/3 --no-sandbox > log-$g.txt 2>&1 & done
           wait
           grep -h '^PLAYS\|^silent' log-*.txt | cut -c1-260 || tail -n 20 log-*.txt
         working-directory: watchdog
       - name: Write the list
+        if: steps.due.outputs.go != 'no'
         run: |
           git config user.name "server-watchdog"
           git config user.email "actions@users.noreply.github.com"

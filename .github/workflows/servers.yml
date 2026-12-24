@@ -1,0 +1,50 @@
+# The server watchdog: twice a day it plays a film and an episode, muted, on every direct server and writes the dead ones to
+# servers.json on the project's page. The apps read that file at start (src/utils/serverNews.js) and hide those servers.
+name: servers
+on:
+  schedule:
+    - cron: "17 3,15 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: servers
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+        working-directory: watchdog
+      - run: node judge-tests.mjs
+        working-directory: watchdog
+      - name: Play on every server, three at a time
+        run: |
+          for g in 0 1 2; do xvfb-run -a npx electron check.js results-$g.json --group=$g/3 --no-sandbox > log-$g.txt 2>&1 & done
+          wait
+          grep -h '^PLAYS\|^silent' log-*.txt | cut -c1-260 || tail -n 20 log-*.txt
+        working-directory: watchdog
+      - name: Write the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "server-watchdog"
+          git config user.email "actions@users.noreply.github.com"
+          for i in 1 2 3; do
+            git fetch -q --depth=1 origin gh-pages
+            git worktree add -q --force --detach out FETCH_HEAD
+            node watchdog/judge.mjs watchdog out/servers.json out/servers.json github
+            git -C out add servers.json
+            git -C out commit -q -m "servers $(date -u +'%F %H:%M')"
+            if git -C out push -q origin HEAD:gh-pages; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent || true
+              exit 0
+            fi
+            git worktree remove --force out
+            sleep 10
+          done
+          exit 1

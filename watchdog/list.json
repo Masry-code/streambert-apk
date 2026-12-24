@@ -1,0 +1,93 @@
+[
+ {
+  "id": "vidbolt",
+  "urls": {
+   "movie": "https://vidbolt.xyz/movie/550?autoPlay=true&theme=E50914",
+   "tv": "https://vidbolt.xyz/tv/1396/1/2?autoPlay=true&theme=E50914"
+  }
+ },
+ {
+  "id": "vidlink",
+  "urls": {
+   "movie": "https://vidlink.pro/movie/550?primaryColor=E50914",
+   "tv": "https://vidlink.pro/tv/1396/1/2?primaryColor=E50914"
+  }
+ },
+ {
+  "id": "vidsrc",
+  "urls": {
+   "movie": "https://vsembed.su/embed/movie/550?autoplay=1",
+   "tv": "https://vsembed.su/embed/tv/1396/1/2?autoplay=1"
+  }
+ },
+ {
+  "id": "vidfast",
+  "urls": {
+   "movie": "https://vidfast.vc/movie/550?autoPlay=true&poster=true&title=true&pip=hide&theme=E50914",
+   "tv": "https://vidfast.vc/tv/1396/1/2?autoPlay=true&poster=true&title=true&pip=hide&theme=E50914"
+  }
+ },
+ {
+  "id": "vidstuck",
+  "urls": {
+   "movie": "https://vidstuck.cc/embed/movie/550?color=E50914",
+   "tv": "https://vidstuck.cc/embed/tv/1396/1/2?color=E50914"
+  }
+ },
+ {
+  "id": "vidly",
+  "urls": {
+   "movie": "https://vidly.pro/movie/550?color=E50914",
+   "tv": "https://vidly.pro/tv/1396/1/2?color=E50914"
+  }
+ },
+ {
+  "id": "cinezo",
+  "urls": {
+   "movie": "https://player.cinezo.live/embed/movie/550?autoplay=true&primarycolor=E50914",
+   "tv": "https://player.cinezo.live/embed/tv/1396/1/2?autoplay=true&primarycolor=E50914"
+  }
+ },
+ {
+  "id": "vidlove",
+  "urls": {
+   "movie": "https://player.vidlove.cc/embed/movie/550?autoplay=true&autonext=false&tour=true&showNextEpisode=false&hideautonext=true&hidenextbutton=true&primarycolor=E50914",
+   "tv": "https://player.vidlove.cc/embed/tv/1396/1/2?autoplay=true&autonext=false&tour=true&showNextEpisode=false&hideautonext=true&hidenextbutton=true&primarycolor=E50914"
+  }
+ },
+ {
+  "id": "aether",
+  "urls": {
+   "movie": "https://aether.ist/media/tmdb-movie-550",
+   "tv": "https://aether.ist/media/tmdb-tv-1396/1/2"
+  }
+ },
+ {
+  "id": "vidrift",
+  "urls": {
+   "movie": "https://embed.vidrift.net/embed/movie/550?hide=next%2Cepisodes%2Ccast&brandColor=E50914",
+   "tv": "https://embed.vidrift.net/embed/tv/1396/1/2?hide=next%2Cepisodes%2Ccast&brandColor=E50914"
+  }
+ },
+ {
+  "id": "vidnest",
+  "urls": {
+   "movie": "https://vidnest.fun/movie/550",
+   "tv": "https://vidnest.fun/tv/1396/1/2"
+  }
+ },
+ {
+  "id": "devideosrc",
+  "urls": {
+   "movie": "https://devideosrc.co/custom/movie/tt0137523?autoplay=1&muted=0&color=%23E50914",
+   "tv": "https://devideosrc.co/custom/serial/tt0903747/1/2?autoplay=1&muted=0&color=%23E50914"
+  }
+ },
+ {
+  "id": "frembed",
+  "urls": {
+   "movie": "https://frembed.uno/embed/movie/550",
+   "tv": "https://frembed.uno/embed/serie/1396?sa=1&epi=2"
+  }
+ }
+]

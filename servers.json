@@ -1,59 +1,123 @@
 {
- "at": "2026-12-24T03:54:37.165Z",
+ "at": "2026-12-24T07:58:20.682Z",
  "down": [],
- "state": {
-  "vidbolt": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
+ "note": "",
+ "places": {
+  "laptop": {
+   "at": "2026-12-24T03:54:37.165Z",
+   "state": {
+    "vidbolt": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "vidfast": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "cinezo": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "vidrift": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "frembed": {
+     "played": null,
+     "missed": 1
+    },
+    "vidlink": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "vidstuck": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "vidlove": {
+     "played": null,
+     "missed": 1
+    },
+    "vidnest": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "vidsrc": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "vidly": {
+     "played": "2026-12-24T03:54:37.165Z",
+     "missed": 0
+    },
+    "aether": {
+     "played": null,
+     "missed": 1
+    },
+    "devideosrc": {
+     "played": null,
+     "missed": 1
+    }
+   },
+   "down": []
   },
-  "vidfast": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "cinezo": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "vidrift": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "frembed": {
-   "played": null,
-   "missed": 1
-  },
-  "vidlink": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "vidstuck": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "vidlove": {
-   "played": null,
-   "missed": 1
-  },
-  "vidnest": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "vidsrc": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "vidly": {
-   "played": "2026-12-24T03:54:37.165Z",
-   "missed": 0
-  },
-  "aether": {
-   "played": null,
-   "missed": 1
-  },
-  "devideosrc": {
-   "played": null,
-   "missed": 1
+  "github": {
+   "at": "2026-12-24T07:58:20.682Z",
+   "state": {
+    "vidbolt": {
+     "played": "2026-12-24T07:58:20.682Z",
+     "missed": 0
+    },
+    "vidfast": {
+     "played": "2026-12-24T07:58:20.682Z",
+     "missed": 0
+    },
+    "cinezo": {
+     "played": "2026-12-24T07:58:20.682Z",
+     "missed": 0
+    },
+    "vidrift": {
+     "played": "2026-12-24T07:58:20.682Z",
+     "missed": 0
+    },
+    "frembed": {
+     "played": null,
+     "missed": 1
+    },
+    "vidlink": {
+     "played": null,
+     "missed": 1
+    },
+    "vidstuck": {
+     "played": null,
+     "missed": 1
+    },
+    "vidlove": {
+     "played": null,
+     "missed": 1
+    },
+    "vidnest": {
+     "played": null,
+     "missed": 0
+    },
+    "vidsrc": {
+     "played": null,
+     "missed": 0
+    },
+    "vidly": {
+     "played": null,
+     "missed": 1
+    },
+    "aether": {
+     "played": null,
+     "missed": 1
+    },
+    "devideosrc": {
+     "played": null,
+     "missed": 1
+    }
+   },
+   "down": []
   }
- },
- "note": ""
+ }
 }

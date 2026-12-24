@@ -12,7 +12,8 @@ const REFUSED = [401, 403, 429, 451, 503]; // "not from here": says nothing abou
 /**
  * One place calls a server dead when it played nothing several runs in a row (laptop 2, GitHub 4) after it did play there,
  * or when its name no longer exists (2 runs). It is hidden for everybody unless the other place saw it play in the last two
- * days. A run in which hardly any server plays is a broken run and changes nothing.
+ * days. A run in which most of the servers that do play there are silent is a broken run and changes nothing.
+ * First run on GitHub, 24 Dec 2026: VidBolt, VidFast, Cinezo and Vidrift play there; the others refuse its computers.
  */
 export function judge(old, runs, gone, now, where = "laptop") {
   const places = structuredClone(old?.places || (old?.state ? { laptop: { at: old.at, state: old.state, down: old.down || [] } } : {}));
@@ -20,7 +21,8 @@ export function judge(old, runs, gone, now, where = "laptop") {
   const ids = [...new Set(runs.map((r) => r.id))];
   const plays = (id) => runs.some((r) => r.id === id && r.ok);
   const refused = (id) => where === "github" && runs.filter((r) => r.id === id).every((r) => REFUSED.includes(r.status));
-  const good = ids.filter(plays).length >= 4;
+  const known = ids.filter((id) => me.state[id]?.played && !me.down.includes(id));
+  const good = ids.filter(plays).length >= (known.length ? Math.max(2, Math.ceil(known.length / 2)) : 3);
   if (good) {
     for (const id of ids) {
       const s = (me.state[id] ||= { played: null, missed: 0 });

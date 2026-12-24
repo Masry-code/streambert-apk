@@ -7,15 +7,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-  pages: write
 concurrency: servers
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
@@ -29,8 +28,6 @@ jobs:
           grep -h '^PLAYS\|^silent' log-*.txt | cut -c1-260 || tail -n 20 log-*.txt
         working-directory: watchdog
       - name: Write the list
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "server-watchdog"
           git config user.email "actions@users.noreply.github.com"
@@ -40,10 +37,8 @@ jobs:
             node watchdog/judge.mjs watchdog out/servers.json out/servers.json github
             git -C out add servers.json
             git -C out commit -q -m "servers $(date -u +'%F %H:%M')"
-            if git -C out push -q origin HEAD:gh-pages; then
-              gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent || true
-              exit 0
-            fi
+            # the push builds the page by itself (run 1: an extra build was cancelled by it)
+            if git push -q origin "$(git -C out rev-parse HEAD):gh-pages"; then exit 0; fi
             git worktree remove --force out
             sleep 10
           done

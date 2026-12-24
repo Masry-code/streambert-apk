@@ -27,6 +27,12 @@ g = judge(g, run({ ...good, x: 0, r: 403 }), [], day(2), "github");
 is(g.down, ["x"], "the fourth is; r only refuses data centres and stays");
 is(judge(judge(null, run({ ...good, z: 0 }), ["z"], day(0), "github"), run({ ...good, z: 0 }), ["z"], day(0.5), "github").down, ["z"], "no name twice: dead, even if it never played there");
 
+// only four servers play on GitHub: one of them dying is news, not a broken run; three of them silent is a broken run
+let four = judge(null, run({ ...good, w: 403 }), [], day(0), "github");
+for (let i = 1; i <= 4; i++) four = judge(four, run({ ...good, d: 0, w: 403 }), [], day(i / 2), "github");
+is(four.down, ["d"], "one of the four is dead");
+is(judge(four, run({ a: 1, b: 0, c: 0, d: 0, w: 403 }), [], day(3), "github").note.length > 0, true, "three silent at once: a broken run");
+
 // two places
 is(judge(g, run({ ...good, x: 1, r: 1 }), [], day(2.1)).down, [], "it plays on the laptop: GitHub is only refused");
 let two = judge(g, run({ ...good, x: 1, r: 1 }), [], day(2.1));

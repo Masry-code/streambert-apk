@@ -8,7 +8,7 @@
   var seekAt = 0, seekTo = null;
   /* L90: a jump is his own when a finger, a key or the app's own seek buttons came just before it and the film was
      running. A player that starts again by itself (VidBolt) has neither. */
-  var handAt = 0, hand = false, ran = 0, lastT = -1;
+  var handAt = 0, hand = false, ran = 0, lastT = -1, still = 0;
   function byHand(e) { if (!e || e.isTrusted !== false) handAt = Date.now(); }
   function pick() {
     var vs = document.getElementsByTagName("video"), best = null;
@@ -29,6 +29,12 @@
     if (!v) return;
     track(v);
     if (!v.paused && v.currentTime > lastT && v.currentTime - lastT < 3) ran += 1;
+    /* L98: some players load nothing until play is pressed and stood at 0 for good (Vidrift): one press, unless he
+       touched it, the app holds it, or it is an advert. */
+    if (!v.__sbPressed && !ran && !handAt && v.paused && v.currentTime === 0 && v.duration >= 60 && ++still >= 5) {
+      v.__sbPressed = 1;
+      try { var go = v.play(); if (go && go.catch) go.catch(function () {}); } catch (e) {}
+    }
     lastT = v.currentTime;
     /* + the TV control bar's state: volume, mute and the levels Quality can set. */
     var q = sbQuality(jwNow(), hlsNow());
@@ -409,6 +415,7 @@
       } catch (err) {}
     }
     if (setPlay && v) {
+      v.__sbPressed = 1;
       try {
         if (m.__sbPlay && v.paused) { var p2 = v.play(); if (p2 && p2.catch) p2.catch(function () {}); }
         else if (!m.__sbPlay && !v.paused) v.pause();

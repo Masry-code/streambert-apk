@@ -39,8 +39,11 @@
     /* + the TV control bar's state: volume, mute and the levels Quality can set. */
     var q = sbQuality(jwNow(), hlsNow());
     try {
-      window.top.postMessage({ __sbVideo: 1, href: (typeof location !== "undefined" ? String(location.href) : "").slice(0, 400), t: v.currentTime, d: v.duration, paused: v.paused, seekAt: seekAt, seekTo: seekTo, hand: hand, h: v.videoHeight || 0,
-        vol: v.volume, muted: !!v.muted, q: q ? q.levels : null, qi: q ? q.current : -1 }, "*");
+      var say = { __sbVideo: 1, href: (typeof location !== "undefined" ? String(location.href) : "").slice(0, 400), t: v.currentTime, d: v.duration, paused: v.paused, seekAt: seekAt, seekTo: seekTo, hand: hand, h: v.videoHeight || 0,
+        vol: v.volume, muted: !!v.muted, q: q ? q.levels : null, qi: q ? q.current : -1 };
+      /* L97: one plain film file (VidBolt): its link, for Download */
+      if (/^https:.+\.(mp4|m4v|webm|mkv)([?#]|$)/i.test(v.currentSrc || "")) say.src = String(v.currentSrc).slice(0, 3000);
+      window.top.postMessage(say, "*");
     } catch (e) {}
   }, 1000);
   /* Parental 18+ (7 Nov 2026, his pick "Lists + picture check"): on request,

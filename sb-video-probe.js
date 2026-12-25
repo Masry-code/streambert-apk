@@ -6,6 +6,10 @@
   if (window.top === window || window.__sbProbe) return;
   window.__sbProbe = 1;
   var seekAt = 0, seekTo = null;
+  /* L90: a jump is his own when a finger, a key or the app's own seek buttons came just before it and the film was
+     running. A player that starts again by itself (VidBolt) has neither. */
+  var handAt = 0, hand = false, ran = 0, lastT = -1;
+  function byHand(e) { if (!e || e.isTrusted !== false) handAt = Date.now(); }
   function pick() {
     var vs = document.getElementsByTagName("video"), best = null;
     for (var i = 0; i < vs.length; i++) {
@@ -18,16 +22,18 @@
   function track(v) {
     if (v.__sbSeekTracked) return;
     v.__sbSeekTracked = 1;
-    v.addEventListener("seeked", function () { seekAt = Date.now(); seekTo = v.currentTime; });
+    v.addEventListener("seeked", function () { seekAt = Date.now(); seekTo = v.currentTime; hand = ran >= 2 && seekAt - handAt < 2500; });
   }
   setInterval(function () {
     var v = pick();
     if (!v) return;
     track(v);
+    if (!v.paused && v.currentTime > lastT && v.currentTime - lastT < 3) ran += 1;
+    lastT = v.currentTime;
     /* + the TV control bar's state: volume, mute and the levels Quality can set. */
     var q = sbQuality(jwNow(), hlsNow());
     try {
-      window.top.postMessage({ __sbVideo: 1, href: (typeof location !== "undefined" ? String(location.href) : "").slice(0, 400), t: v.currentTime, d: v.duration, paused: v.paused, seekAt: seekAt, seekTo: seekTo, h: v.videoHeight || 0,
+      window.top.postMessage({ __sbVideo: 1, href: (typeof location !== "undefined" ? String(location.href) : "").slice(0, 400), t: v.currentTime, d: v.duration, paused: v.paused, seekAt: seekAt, seekTo: seekTo, hand: hand, h: v.videoHeight || 0,
         vol: v.volume, muted: !!v.muted, q: q ? q.levels : null, qi: q ? q.current : -1 }, "*");
     } catch (e) {}
   }, 1000);
@@ -54,8 +60,18 @@
     var vs = document.getElementsByTagName("video");
     for (var i = 0; i < vs.length; i++) {
       var v = vs[i];
-      if (h.picture) v.style.setProperty("opacity", "0", "important");
-      else v.style.removeProperty("opacity");
+      /* the fade of sceneGuard.js hideJs (L10): 150 ms to black, 700 ms back */
+      if (h.picture) {
+        clearTimeout(v.__sbFade);
+        v.style.setProperty("transition", "opacity 150ms linear", "important");
+        v.style.setProperty("opacity", "0", "important");
+        v.__sbHid = true;
+      } else if (v.__sbHid) {
+        v.__sbHid = false;
+        v.style.setProperty("transition", "opacity 700ms ease-in", "important");
+        v.style.removeProperty("opacity");
+        v.__sbFade = setTimeout(function (x) { x.style.removeProperty("transition"); }, 800, v);
+      }
       if (h.sound) {
         if (v.__sbGuardMuted == null) v.__sbGuardMuted = v.muted;
         v.muted = true;
@@ -225,6 +241,7 @@
   var lastGesture = 0;
   function gesture() { lastGesture = Date.now(); }
   try {
+    ["pointerdown", "pointerup", "touchend", "keydown"].forEach(function (n) { window.addEventListener(n, byHand, true); });
     window.addEventListener("pointerdown", gesture, true);
     window.addEventListener("touchstart", gesture, true);
     window.addEventListener("keydown", gesture, true);
@@ -245,6 +262,117 @@
         if (jw && jw.getMute && jw.getMute()) jw.setMute(false);
         if (jw && jw.getVolume && jw.setVolume && jw.getVolume() === 0) jw.setVolume(100);
       } catch (err) {}
+    }, true);
+  } catch (err) {}
+  /* Double tap jumps, triple tap zooms (N110, 11 Dec 2026). His words: "i feel it doesnt have the double tap
+     feature", then "double tap enlarge the show and unlarge it so it conflicts with jump", then "make zoom triple
+     tap". On a phone, in ANY server's player: two quick taps on the left third go back 10 s, on the right third
+     forward 10 s; three quick taps anywhere go full screen or back (N112, his words: "the triple tap actually
+     zoom in the player not full screen so fix that" - it used to switch fit / fill). The 2nd and 3rd taps never
+     reach the server (its own double-tap zoom is what clashed). The jump waits 300 ms for a possible 3rd tap. The
+     play / pause the server's own single tap may do is put back. TV boxes and the PC have no touch. */
+  function sbSameSpot(prev, cur) {
+    if (!prev || !cur) return false;
+    return cur.t - prev.t <= 350 && Math.abs(cur.x - prev.x) <= 90 && Math.abs(cur.y - prev.y) <= 90;
+  }
+  function sbSide(cur) {
+    if (!cur || !(cur.w > 0)) return 0;
+    if (cur.x < cur.w / 3) return -10;
+    if (cur.x > (cur.w * 2) / 3) return 10;
+    return 0;
+  }
+  var tapLast = null, tapCount = 0, tapPaused = null, tapFire = 0;
+  /* N112: triple tap = full screen in / out, the same way the server's own button does it (the frame asks for
+     full screen inside the tap, so the WebView's native full screen takes it - the N109 path). */
+  function tapFullscreen() {
+    try {
+      var d = document;
+      var inFs = d.fullscreenElement || d.webkitFullscreenElement;
+      if (inFs) {
+        var ex = d.exitFullscreen || d.webkitExitFullscreen;
+        if (ex) { var q = ex.call(d); if (q && q.catch) q.catch(function () {}); }
+        return;
+      }
+      var el = d.documentElement;
+      var rq = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (rq) { var r = rq.call(el); if (r && r.catch) r.catch(function () {}); }
+    } catch (err) {}
+  }
+  var tapSum = 0, tapSumAt = 0, tapBubble = null, tapTimer = 0, tapOwnedAt = 0;
+  function tapShow(text, side) {
+    try {
+      if (!tapBubble) {
+        tapBubble = document.createElement("div");
+        tapBubble.style.cssText = "position:fixed;top:50%;z-index:2147483647;pointer-events:none;" +
+          "padding:14px 22px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:600 20px/1 system-ui,sans-serif;transition:opacity .25s";
+      }
+      (document.fullscreenElement || document.body || document.documentElement).appendChild(tapBubble);
+      tapBubble.textContent = text;
+      tapBubble.style.left = side > 0 ? "auto" : side < 0 ? "12%" : "50%";
+      tapBubble.style.right = side > 0 ? "12%" : "auto";
+      tapBubble.style.transform = side ? "translateY(-50%)" : "translate(-50%,-50%)";
+      tapBubble.style.opacity = "1";
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(function () { tapBubble.style.opacity = "0"; }, 700);
+    } catch (err) {}
+  }
+  function tapRestore(v, wasPaused) {
+    try {
+      if (wasPaused === false && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+      else if (wasPaused === true && !v.paused) v.pause();
+    } catch (err) {}
+  }
+  function tapRestoreSoon(v, was) {
+    setTimeout(function () { tapRestore(v, was); }, 90);
+    setTimeout(function () { tapRestore(v, was); }, 400);
+  }
+  function tapStop(e) {
+    try { e.preventDefault(); e.stopImmediatePropagation(); } catch (err) {}
+  }
+  /* The 2nd / 3rd touch of a run, and the clicks the browser makes from them, are kept from the server. */
+  function tapGuard(e) {
+    var now = Date.now();
+    /* Mouse events and clicks come AFTER our touchend: only the ones from a run we used are stopped. */
+    if (/^(mouse|click|dblclick)/.test(e.type)) { if (now - tapOwnedAt < 600) tapStop(e); return; }
+    var p = e.touches && e.touches[0] ? e.touches[0] : e.changedTouches && e.changedTouches[0] ? e.changedTouches[0] : e;
+    if (p && typeof p.clientX === "number" && sbSameSpot(tapLast, { t: now, x: p.clientX, y: p.clientY })) tapStop(e);
+  }
+  try {
+    if (window.addEventListener) {
+      ["touchstart", "pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick"].forEach(function (n) {
+        window.addEventListener(n, tapGuard, true);
+      });
+    }
+    if (document.addEventListener) document.addEventListener("touchend", function (e) {
+      var tch = e.changedTouches && e.changedTouches[0];
+      if (!tch || (e.touches && e.touches.length)) return;
+      var v = pick();
+      if (!v) return;
+      var cur = { t: Date.now(), x: tch.clientX, y: tch.clientY, w: window.innerWidth || 0 };
+      if (!sbSameSpot(tapLast, cur)) { tapLast = cur; tapCount = 1; tapPaused = v.paused; return; }
+      tapLast = cur;
+      tapCount += 1;
+      tapOwnedAt = cur.t;
+      tapStop(e);
+      clearTimeout(tapFire);
+      var was = tapPaused;
+      if (tapCount >= 3) {
+        tapCount = 0;
+        tapLast = null;
+        tapFullscreen();
+        tapRestoreSoon(v, was);
+        return;
+      }
+      var step = sbSide(cur);
+      tapFire = setTimeout(function () {
+        if (step) {
+          try { v.currentTime = Math.max(0, Math.min(v.currentTime + step, (v.duration || v.currentTime + step + 1) - 1)); } catch (err) {}
+          tapSum = Date.now() - tapSumAt < 1500 && tapSum > 0 === step > 0 ? tapSum + step : step;
+          tapSumAt = Date.now();
+          tapShow((tapSum > 0 ? "+" : "−") + Math.abs(tapSum) + " s", step);
+        }
+        tapRestoreSoon(v, was);
+      }, 300);
     }, true);
   } catch (err) {}
   window.addEventListener("message", function (e) {
@@ -272,6 +400,7 @@
         }, function () {});
     }
     var v = pick();
+    if (seekBy || (cmd && m.__sbCmd.op === "seek")) byHand();
     if (cmd) sbCommand(m.__sbCmd, v, jwNow(), hlsNow());
     if (seek && v) { try { v.currentTime = m.__sbSeek; } catch (err) {} }
     if (toggle && v) {

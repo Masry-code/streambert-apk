@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<!--
+  L128 (31 Dec 2026): one Share link for everybody. Zack, 26 Dec 2026: "i would say it should send a link to streambert download ?? /
+  3ashan if you think about it the webapp msh kol 7aga hatb2a sha3'ala".
+  open.html?title=movie-603
+    iPhone, iPad   no app exists for them: straight to the film in the web app
+    Android        Open in StreamBERT (streambert://title/...; without the app: back here with &noapp=1) + Get StreamBERT
+    Windows        Get StreamBERT for the PC
+    anything else  Watch in the browser
+  Only a kind and a number are taken from the address. The film service's key is the public one the web app carries too (vite.config.js).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0b0d" />
+    <meta name="referrer" content="no-referrer" />
+    <title>StreamBERT</title>
+    <meta name="description" content="Somebody sent you something to watch." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="StreamBERT" />
+    <meta property="og:title" content="Watch it on StreamBERT" />
+    <meta property="og:description" content="Somebody sent you something to watch." />
+    <meta property="og:image" content="https://masry-code.github.io/streambert-apk/link-card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./icon.png" />
+    <style>
+      * { box-sizing: border-box; }
+      html { color-scheme: dark; background: #0b0b0d; color: #f4f4f5; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 28px 20px; }
+      #back { position: fixed; inset: 0; z-index: -1; background: center / cover no-repeat; opacity: 0; transition: opacity 0.6s; }
+      #back.on { opacity: 0.28; }
+      #back::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, #0b0b0d 85%); }
+      main { width: 100%; max-width: 400px; text-align: center; }
+      #poster { display: block; width: 190px; aspect-ratio: 2 / 3; margin: 0 auto 22px; border-radius: 16px; background: #1b1b1f; object-fit: cover; }
+      h1 { margin: 0; font-size: 27px; line-height: 1.25; overflow-wrap: anywhere; }
+      .sub { margin: 6px 0 0; color: #a1a1aa; }
+      .note { margin: 20px 0 0; padding: 12px 16px; border-radius: 14px; background: #1b1b1f; }
+      nav { display: grid; gap: 12px; margin-top: 26px; }
+      nav a { display: grid; place-items: center; min-height: 54px; padding: 10px 18px; border-radius: 16px; font-weight: 700; text-decoration: none; color: #fff; background: #26262b; }
+      nav a.main { background: #e50914; }
+      nav a.small { min-height: 44px; background: none; font-weight: 400; color: #c4c4cc; text-decoration: underline; text-underline-offset: 4px; }
+      a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+      .hint { margin: 2px 0 0; font-size: 15px; color: #a1a1aa; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="back"></div>
+    <main>
+      <img id="poster" alt="" hidden />
+      <h1 id="name">StreamBERT</h1>
+      <p class="sub" id="sub"></p>
+      <p class="note" id="note" hidden></p>
+      <nav id="go"></nav>
+    </main>
+    <script>
+      (function () {
+        var KEY = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIxZDI1Y2M2NzM1Y2M4ZTgzZmUwZmExZTVmMDI3ODI2NiIsIm5iZiI6MTc4NjU2OTQ4Mi45NzksInN1YiI6IjZhN2NlMzBhYTcyMDZmNjY2ZWYyODQ5YiIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.gkUl6XSAiyplS6v6P9C5U0CT5DKLA6Poo5vrwniNyMk";
+        var REPO = "Masry-code/streambert-apk";
+        var ar = /^ar\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "");
+        var T = ar
+          ? { film: "فيلم", tv: "مسلسل", open: "افتحه في StreamBERT", get: "نزّل StreamBERT", getPc: "نزّل StreamBERT للكمبيوتر", watch: "اتفرج من المتصفح", free: "مجاني، من غير حساب.", have: "عندك StreamBERT؟ انسخ اللينك ده والصقه في البحث.", none: "StreamBERT مش على الموبايل ده لسه، أو محتاج يتحدّث. نزّله وارجع افتح اللينك تاني.", what: "أفلام ومسلسلات وأنمي" }
+          : { film: "Movie", tv: "Series", open: "Open in StreamBERT", get: "Get StreamBERT", getPc: "Get StreamBERT for the PC", watch: "Watch in the browser", free: "Free, no account.", have: "Have StreamBERT already? Paste this link into its Search.", none: "StreamBERT is not on this phone yet, or it needs its update. Get it, then open this link again.", what: "Movies, series and anime" };
+        document.documentElement.lang = ar ? "ar" : "en";
+        document.documentElement.dir = ar ? "rtl" : "ltr";
+        var $ = function (id) { return document.getElementById(id); };
+        var hit = /[?&]title=(movie|tv)-(\d{1,9})(?:&|$)/.exec(location.search);
+        var web = "./" + (hit ? "?title=" + hit[1] + "-" + hit[2] : "");
+        var ua = navigator.userAgent;
+        // an iPad says it is a Mac; a Mac has no touch screen
+        if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return location.replace(web);
+        var android = /Android/.test(ua);
+        var tvSet = android && /\bTV\b|BRAVIA|AFT[A-Z]|SMART-TV|GoogleTV/i.test(ua);
+        var windows = /Windows/.test(ua);
+        var noApp = /[?&]noapp=1(?:&|$)/.test(location.search);
+        var add = function (text, href, look) {
+          var a = document.createElement("a");
+          a.textContent = text;
+          a.href = href;
+          a.className = look || "";
+          $("go").appendChild(a);
+          return a;
+        };
+        var hint = function (text) {
+          var p = document.createElement("p");
+          p.className = "hint";
+          p.textContent = text;
+          $("go").appendChild(p);
+        };
+        $("sub").textContent = hit ? T[hit[1] === "tv" ? "tv" : "film"] : T.what;
+        var get = null;
+        if (android) {
+          if (hit) {
+            var back = location.origin + location.pathname + "?title=" + hit[1] + "-" + hit[2] + "&noapp=1";
+            add(T.open, "intent://title/" + hit[1] + "/" + hit[2] + "#Intent;scheme=streambert;S.browser_fallback_url=" + encodeURIComponent(back) + ";end", noApp ? "" : "main");
+          }
+          get = add(T.get, "https://github.com/" + REPO + "/releases/latest", noApp || !hit ? "main" : "");
+          if (noApp) { $("note").textContent = T.none; $("note").hidden = false; $("go").insertBefore(get, $("go").firstChild); }
+          hint(T.free);
+          add(T.watch, web, "small");
+        } else if (windows) {
+          get = add(T.getPc, "https://github.com/" + REPO + "/releases/latest", "main");
+          hint(T.free + (hit ? " " + T.have : ""));
+          add(T.watch, web, "small");
+        } else add(T.watch, web, "main");
+        // the newest file itself, not GitHub's list of eight; the list stays when GitHub does not answer
+        if (get)
+          fetch("https://api.github.com/repos/" + REPO + "/releases/latest").then(function (r) { return r.json(); }).then(function (r) {
+            var want = windows ? /^StreamBERT-PC-Setup-[\d.]+\.exe$/ : tvSet ? /^StreamBERT-[\d.]+\.tv\.apk$/ : /^StreamBERT-\d+\.\d+\.\d+\.apk$/;
+            var f = (r.assets || []).filter(function (x) { return want.test(x.name); })[0];
+            if (f && f.browser_download_url.indexOf("https://github.com/" + REPO + "/") === 0) get.href = f.browser_download_url;
+          }).catch(function () {});
+        if (!hit || KEY.length < 20) return;
+        var v4 = KEY.length > 60;
+        fetch("https://api.themoviedb.org/3/" + hit[1] + "/" + hit[2] + "?language=" + (ar ? "ar" : "en") + (v4 ? "" : "&api_key=" + KEY), v4 ? { headers: { Authorization: "Bearer " + KEY } } : {})
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var name = d.title || d.name;
+            if (!name) return;
+            var year = String(d.release_date || d.first_air_date || "").slice(0, 4);
+            $("name").textContent = name;
+            document.title = name + " - StreamBERT";
+            if (year) $("sub").textContent += " · " + year;
+            var ok = /^\/[\w.-]+$/;
+            if (ok.test(d.poster_path || "")) { $("poster").src = "https://image.tmdb.org/t/p/w342" + d.poster_path; $("poster").hidden = false; }
+            if (ok.test(d.backdrop_path || "")) { $("back").style.backgroundImage = "url(https://image.tmdb.org/t/p/w780" + d.backdrop_path + ")"; $("back").className = "on"; }
+          })
+          .catch(function () {});
+      })();
+    </script>
+  </body>
+</html>

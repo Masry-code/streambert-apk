@@ -3,10 +3,15 @@
 (function () {
   if (window.top === window || window.__sbQualityBoot) return;
   window.__sbQualityBoot = 1;
-  var run = function (__cap) {
+  var run = function (__cap, __pick) {
     try {
+      const capBefore = window.__sbQualityCap;
       window.__sbQualityCap = [0,1080,720,480,360].indexOf(__cap) >= 0 ? __cap : 0;
+      const pickBefore = window.__sbPickAt; // when he pressed a choice himself, 0 = it is a saved one
+      window.__sbPickAt = typeof __pick === "number" ? __pick : 0;
+      const justPicked = () => Date.now() - (window.__sbPickAt || 0) < 60000;
       const levelHeight = function levelHeight(l) {
+  if (l && (l.__sbReal || l.__sbGuess)) return l.__sbReal || l.__sbGuess; // the picture itself was seen (learnLevel): a label can be wrong
   const w = Number(l && l.width) || 0;
   const h = Number(l && l.height) || 0;
   const std = [[3840, 2160], [2560, 1440], [1920, 1080], [1280, 720], [854, 480], [640, 360], [426, 240]];
@@ -16,6 +21,49 @@
   if (h) return h;
   const m = String((l && l.label) || "").match(/(\d{3,4})p/i);
   return m ? Number(m[1]) : 0;
+};
+      const initSize = function initSize(tracks) {
+  const t = tracks && (tracks.video || tracks.audiovideo);
+  if (!t) return null;
+  const m = t.metadata;
+  if (m && m.width > 0 && m.height > 0) return { width: m.width, height: m.height };
+  const b = t.initSegment;
+  if (!b || !b.length) return null;
+  const names = ["avc1", "avc3", "hvc1", "hev1", "av01", "vp09", "dvh1", "dvhe"];
+  for (let i = 4; i + 32 <= b.length; i++) {
+    if (names.indexOf(String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3])) < 0) continue;
+    const width = b[i + 28] * 256 + b[i + 29];
+    const height = b[i + 30] * 256 + b[i + 31];
+    if (width >= 160 && height >= 90) return { width, height };
+  }
+  return null;
+};
+      const learnLevel = function learnLevel(h, name, d) {
+  const frag = d && d.frag;
+  if (!h || !frag || (frag.type && frag.type !== "main")) return;
+  const l = h.levels && h.levels[frag.level];
+  if (!l) return;
+  let size = null;
+  if (name === "hlsFragParsingInitSegment") size = initSize(d.tracks);
+  else if (name === "hlsFragChanged") {
+    const v = h.media;
+    if (h.__sbLastShown === frag.level && v && v.videoWidth) size = { width: v.videoWidth, height: v.videoHeight };
+    h.__sbLastShown = frag.level;
+  }
+  let real = size ? levelHeight(size) : 0;
+  for (const s of [2160, 1440, 1080, 720, 480, 360, 240]) if (Math.abs(real - s) <= s * 0.03) real = s; // VidLink's 1154x482 is "480p"
+  if (!real || l.__sbReal) return;
+  const ladder = [240, 360, 480, 720, 1080, 1440, 2160];
+  const said = levelHeight({ width: l.width, height: l.height, label: l.label });
+  l.__sbReal = real;
+  // one file named too low: the ones below it are too (VidBolt: "720p" is 1080p, and its "480p" 720p), until each is seen itself
+  const step = ladder.indexOf(real) - ladder.indexOf(said);
+  if (step > 0 && ladder.indexOf(said) >= 0) {
+    for (const o of h.levels) {
+      const at = ladder.indexOf(levelHeight({ width: o.width, height: o.height, label: o.label }));
+      if (!o.__sbReal && at >= 0 && ladder[at] < said) o.__sbGuess = ladder[at + step];
+    }
+  }
 };
       const capIndex = function capIndex(heights, cap) {
   if (!cap || !Array.isArray(heights) || !heights.length) return -1;
@@ -29,7 +77,7 @@
   for (let i = 1; i < heights.length; i++) if (heights[i] < heights[low]) low = i;
   return low;
 };
-      const applyCap = function applyCap(h, cap) {
+      const applyCap = function applyCap(h, cap, justPicked) {
   if (!h || !Array.isArray(h.levels) || !h.levels.length) return false;
   const heights = h.levels.map(levelHeight);
   const idx = capIndex(heights, cap);
@@ -42,12 +90,28 @@
   // currentLevel is what is on SCREEN: Vidfast shows the old level until the new piece is there, so switching again on
   // every event stopped its loading for good (measured 22 Dec) - once per cap, then only when it LOADS too high again
   const fresh = h.__sbCapFor !== cap || h.__sbCapLevels !== h.levels.length;
+  // a new player, and he picked this a moment ago ("720p on VidBolt"): it starts with it. A saved choice stays "at most"
+  const before = h.__sbCapFor === undefined && justPicked && cap ? 0 : h.__sbCapFor;
+  // he picked one in the middle of a film: hls.js keeps it until it is on screen (holdDone), then chooses again under the cap. Free at
+  // once, VidSrc went from 1080p to 360p when he pressed 720p (1 Jan 2027)
+  const picked = (before !== undefined && before !== cap) || h.__sbHold >= 0;
+  const free = (i) => {
+    if (!picked) return void (h.loadLevel = -1);
+    h.__sbHold = i;
+    h.__sbHand = i;
+    h.__sbOwn = -1;
+    h.__sbHeld = false;
+    h.__sbAnew = false;
+    h.__sbDry = [];
+    h.__sbHoldAt = Date.now();
+  };
   if (over(hand) || over(h.loadLevel) || (fresh && over(h.currentLevel))) {
+    h.__sbFlush = true;
     h.currentLevel = idx;
-    if (own < 0) h.loadLevel = -1;
     h.__sbHand = own < 0 ? -1 : idx;
     h.__sbOwn = own;
-  } else if (pinned) {
+    if (own < 0) free(idx);
+  } else if (pinned && h.__sbHold !== hand) {
     const want = over(own) ? idx : own;
     if (want !== hand) {
       h.loadLevel = want; // up again: from the next piece on, what is loaded plays first
@@ -56,7 +120,89 @@
   }
   h.__sbCapFor = cap;
   h.__sbCapLevels = h.levels.length;
+  // He picked one in the middle of a film: that one, now, and it stays (holdDone). Measured on the phone 1 Jan 2027: 480p on the screen, 720p
+  // and then 1080p picked, nothing in 25 s: a pick was only "at most", and hls.js thought the line (1.7 Mbit/s, 70 s loaded ahead) too slow.
+  if (before !== undefined && before !== cap && (before || cap)) {
+    const top = heights.indexOf(Math.max.apply(null, heights.filter((x) => !cap || x <= cap)));
+    const up = cap ? top : own >= 0 ? own : h.nextAutoLevel;
+    const lower = up >= 0 && h.currentLevel >= 0 && heights[up] > heights[h.currentLevel];
+    if (!cap && h.__sbHold >= 0) letGo(h); // Auto: the one he picked before no longer counts
+    if (lower) {
+      h.__sbFlush = true;
+      h.currentLevel = up;
+    } else if (cap && up >= 0) h.loadLevel = up;
+    if (up >= 0 && (lower || cap)) {
+      h.__sbHand = !cap && own >= 0 ? -1 : up;
+      h.__sbOwn = own;
+      if (cap || own < 0) free(up);
+      h.__sbOwn = own;
+    }
+  }
   return true;
+};
+      const letGo = function letGo(h) {
+  h.__sbHold = -1;
+  h.__sbHand = -1;
+  h.loadLevel = h.__sbOwn >= 0 ? h.__sbOwn : -1;
+};
+      const loadHere = function loadHere(h, name, d) {
+  if (name !== "hlsBufferFlushed" || !h.__sbFlush || (d && d.type === "audio")) return;
+  h.__sbFlush = false;
+  if (typeof h.stopLoad !== "function" || typeof h.startLoad !== "function") return;
+  h.stopLoad();
+  h.startLoad(-1);
+};
+      const checkPicture = function checkPicture(h, level) {
+  const nav = typeof navigator === "undefined" ? {} : navigator;
+  if (!/Android/.test(nav.userAgent || "") && !/^Linux/.test(nav.platform || "")) return;
+  if (h.__sbAnew || h.__sbLooks === level || typeof h.recoverMediaError !== "function") return;
+  h.__sbLooks = level;
+  let tries = 0;
+  let from = -1;
+  const look = () => {
+    const l = h.levels && h.levels[level];
+    const v = h.media;
+    if (h.__sbAnew || !l || !l.__sbReal || !v || h.currentLevel !== level || ++tries > 40) return void (h.__sbLooks = -1);
+    if (v.readyState < 3 || v.seeking || v.paused || !v.videoHeight) from = -1;
+    else if (from < 0 || v.currentTime < from) from = v.currentTime;
+    if (from < 0 || v.currentTime - from < 1) return void setTimeout(look, 500);
+    h.__sbLooks = -1;
+    const seen = levelHeight({ width: v.videoWidth, height: v.videoHeight });
+    if (Math.abs(seen - l.__sbReal) <= l.__sbReal * 0.05) return;
+    h.__sbAnew = true;
+    const at = v.currentTime;
+    const rate = v.playbackRate;
+    v.addEventListener("loadedmetadata", () => {
+      try { if (Math.abs(v.currentTime - at) > 3) v.currentTime = at; } catch {}
+      try { if (rate > 0 && v.playbackRate !== rate) v.playbackRate = rate; } catch {}
+      if (v.paused) { try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch {} }
+    }, { once: true });
+    h.recoverMediaError();
+    setTimeout(() => { if (h.media === v && v.readyState === 0 && typeof h.startLoad === "function") h.startLoad(at); }, 2500); // it did not come back by itself
+  };
+  setTimeout(look, 500);
+};
+      const pickAgain = function pickAgain(list, cap) {
+  list.forEach((h) => { if (h && cap && h.__sbCapFor === cap && !(h.__sbHold >= 0) && h.media && h.media.currentTime > 1) h.__sbCapFor = -1; });
+};
+      const holdDone = function holdDone(h, name, d) {
+  if (!(h.__sbHold >= 0)) return;
+  if (name === "hlsFragChanged") {
+    if (!(d && d.frag && d.frag.level === h.__sbHold)) return;
+    h.__sbHeld = true;
+    checkPicture(h, h.__sbHold);
+    if (h.__sbCapFor) return;
+  } else if (name !== "hlsError") return;
+  else if (d && d.details && !d.fatal) {
+    if (/subtitle|audio/i.test(d.details)) return; // not the picture's
+    if (/^buffer/.test(d.details)) {
+      const now = Date.now();
+      if (!h.__sbHeld && now - h.__sbHoldAt < 30000) return;
+      h.__sbDry = (h.__sbDry || []).filter((t) => now - t < 60000).concat(now);
+      if (h.__sbHeld && h.__sbDry.length < 3) return;
+    }
+  }
+  letGo(h);
 };
       const applyJwCap = function applyJwCap(p, cap) {
   if (!p || typeof p.getQualityLevels !== "function" || typeof p.setCurrentQuality !== "function") return false;
@@ -163,12 +309,15 @@
   return [];
 };
       const applyFileCap = function applyFileCap(v, cap) {
+  if (v.__sbFileBusy) return true; // one at a time; the last pick is looked at when this one is there
   const bad = v.__sbFileBad || (v.__sbFileBad = {});
   const list = fileList(v).filter((f) => !bad[f.url]);
   if (list.length < 2) return false;
   const src = (() => { try { return new URL(v.currentSrc || v.src, location.href).href; } catch { return ""; } })();
   const now = list.find((f) => f.url === src);
   if (!now) return false;
+  // the picture counts, not the name of the file (L155: Vidstuck's "480p" is 360p)
+  if (v.videoWidth && v.readyState >= 1) now.height = levelHeight({ width: v.videoWidth, height: v.videoHeight }) || now.height;
   const ours = v.__sbFileOurs === now.url;
   const own = (ours && list.find((f) => f.url === v.__sbFileOwn)) || now; // what the site itself picked
   const at = cap && own.height > cap ? capIndex(list.map((f) => f.height), cap) : -1;
@@ -179,13 +328,19 @@
   const rate = v.playbackRate;
   v.__sbFileOwn = own.url;
   v.__sbFileOurs = want.url === own.url ? null : want.url;
-  const off = () => { v.removeEventListener("loadedmetadata", ok, true); v.removeEventListener("error", fail, true); };
+  v.__sbFileBusy = true;
+  const off = () => { v.__sbFileBusy = false; v.removeEventListener("loadedmetadata", ok, true); v.removeEventListener("error", fail, true); };
   const back = () => {
     try { if (t > 1 && Math.abs((v.currentTime || 0) - t) > 1) v.currentTime = t; } catch {}
     try { if (rate > 0 && v.playbackRate !== rate) v.playbackRate = rate; } catch {}
     if (playing) { try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch {} }
   };
-  const ok = () => { off(); back(); };
+  const ok = () => {
+    off();
+    back();
+    const last = typeof window === "undefined" ? cap : window.__sbQualityCap;
+    if (last !== undefined && last !== cap) applyFileCap(v, last);
+  };
   const fail = (e) => {
     off();
     try { e.stopImmediatePropagation(); } catch {} // the site would drop its own good file over ours
@@ -201,6 +356,7 @@
 };
       const st = window.__sbQuality || (window.__sbQuality = { list: [], dash: [], patched: new WeakSet(), wpSeen: {} });
       const cap = () => window.__sbQualityCap;
+      if (capBefore === cap() && window.__sbPickAt && pickBefore !== undefined && pickBefore !== window.__sbPickAt) pickAgain(st.list, cap());
       const live = () => st.list.filter((h) => h && !h.__sbPreview && h.media && h.media.isConnected);
       // the film: the longest <video> on the page, never a clip or an ad
       const film = () => {
@@ -220,7 +376,7 @@
         return null;
       };
       const applyAll = () => {
-        st.list.forEach((h) => { try { if (!h.__sbPreview) applyCap(h, cap()); } catch {} });
+        st.list.forEach((h) => { try { if (!h.__sbPreview) applyCap(h, cap(), justPicked()); } catch {} });
         try { const p = jw(); if (p) applyJwCap(p, cap()); } catch {}
         try { const p = dash(); if (p) applyDashCap(p, cap()); } catch {}
         try { const v = film(); if (v) applyFileCap(v, cap()); } catch {}
@@ -233,7 +389,11 @@
         const hs = live();
         const h = hs[hs.length - 1];
         const fromHls = h && say((h.levels || []).map(levelHeight), levelHeight(h.levels && h.levels[h.currentLevel]));
-        if (fromHls) return fromHls;
+        if (fromHls) {
+          const real = h.levels.map((l) => l.__sbReal || 0).filter((x) => x > 0);
+          if (real.length) fromHls.real = real; // seen, not only promised (serverQualities.js)
+          return fromHls;
+        }
         const p = jw();
         if (p) {
           let now = 0;
@@ -251,7 +411,12 @@
         if (!v) return null;
         const files = fileList(v);
         const on = files.find((f) => f.url === v.currentSrc);
-        if (files.length > 1) return say(files.map((f) => f.height), on ? on.height : 0);
+        const pic = v.duration >= 60 && v.videoWidth ? levelHeight({ width: v.videoWidth, height: v.videoHeight }) : 0;
+        if (files.length > 1) {
+          const r = say(files.map((f) => f.height), on ? on.height : 0);
+          if (r && on && on.height === pic) r.real = [pic];
+          return r;
+        }
         // nothing to choose from: at least say what plays (60 s = not an advert)
         const seen = v.duration >= 60 ? levelHeight({ width: v.videoWidth, height: v.videoHeight }) : 0;
         return seen ? { levels: [], now: seen, cap: cap(), fixed: true } : null;
@@ -266,10 +431,11 @@
           try {
             // every event, not only when the cap changes: VidBolt picks the top level by hand at start (manual mode
             // ignores autoLevelCapping) - measured 10 Dec. __sbBusy stops our own switch from looping.
+            if (!this.__sbPreview) learnLevel(this, a[0], a[1]);
             if (!this.__sbPreview && !this.__sbBusy) {
               if (!st.list.includes(this)) st.list.push(this);
               this.__sbBusy = true;
-              try { applyCap(this, window.__sbQualityCap); } finally { this.__sbBusy = false; }
+              try { applyCap(this, window.__sbQualityCap, Date.now() - (window.__sbPickAt || 0) < 60000); loadHere(this, a[0], a[1]); holdDone(this, a[0], a[1]); } finally { this.__sbBusy = false; }
             }
           } catch {}
           return out;
@@ -279,7 +445,7 @@
       const keep = (h) => {
         patch(h.constructor);
         if (!st.list.includes(h)) st.list.push(h);
-        applyCap(h, cap());
+        applyCap(h, cap(), justPicked());
       };
       // Vidfast exports only its own player class from the hls.js module, with hls.js inside (player.hls): the first
       // call on it shows the player; its methods are put back as they were then.
@@ -375,10 +541,10 @@
   window.addEventListener("message", function (e) {
     var m = e.data;
     if (!m || typeof m !== "object" || (e.source !== window.parent && e.source !== window.top)) return;
-    if (typeof m.__sbQualityCap === "number") run(m.__sbQualityCap);
+    if (typeof m.__sbQualityCap === "number") run(m.__sbQualityCap, m.__sbQualityPick);
     else if (typeof m.__sbQualityAsk === "number") {
       var r = null;
-      try { r = window.__sbQualityRead ? window.__sbQualityRead() : null; } catch (err) {}
+      try { r = window.__sbQualityRead ? window.__sbQualityRead() : null; if (r && performance.timeOrigin) r.born = Math.round(performance.timeOrigin); } catch (err) {}
       if (r) { try { window.top.postMessage({ __sbQualityAnswer: m.__sbQualityAsk, r: r }, "*"); } catch (err) {} }
     } else return;
     for (var i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage(m, "*"); } catch (err) {} }

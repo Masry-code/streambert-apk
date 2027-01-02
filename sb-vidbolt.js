@@ -167,7 +167,19 @@
     try {
       if (location.hostname !== "vidbolt.xyz") return false;
       if (location.hash.includes("sb-anime")) window.__sbAnimeAudio = true;
-      if (!window.__sbAnimeAudio || window.__sbAnimeAudioTimer) return false;
+      const readPrefs = () => { try { return JSON.parse(localStorage.getItem("vb:prefs")) || {}; } catch { return {}; } };
+      const writePrefs = (p) => (Object.keys(p).length ? localStorage.setItem("vb:prefs", JSON.stringify(p)) : localStorage.removeItem("vb:prefs"));
+      // Round 44: until 1.1.145 an anime left "japanese" in that memory, so later films played in Japanese. Taken out once per device.
+      if (!localStorage.getItem("sb:voiceBack")) {
+        localStorage.setItem("sb:voiceBack", "1");
+        const p = readPrefs();
+        if (/^japanese\b|\bsub\b/i.test(p.audio || "")) {
+          delete p.audio;
+          writePrefs(p);
+          window.__sbVoiceBack = true; // the film on screen read it already
+        }
+      }
+      if ((!window.__sbAnimeAudio && !window.__sbVoiceBack) || window.__sbAnimeAudioTimer) return false;
       const pickJapanese = function pickJapanese(labels) {
   // Some VidBolt servers number the list ("1. English", "3. Japanese" on
   // Tougen Anki, 30 Oct 2026) - the number is not part of the name.
@@ -179,6 +191,10 @@
   if (i < 0) i = norm.indexOf("arabic sub");
   if (i < 0) i = norm.indexOf("english");
   return i;
+};
+      const pickEnglish = function pickEnglish(labels, on) {
+  const norm = (l) => String(l || "").trim().toLowerCase().replace(/^\d+\.\s*/, "");
+  return /^japanese\b|\bsub\b/.test(norm(on)) ? (labels || []).findIndex((l) => norm(l) === "english") : -1;
 };
       const pickSubtitle = function pickSubtitle(audio, subs) {
   if (!/^(?:\d+\.\s*)?japanese\b(?!.*\bsub\b)/i.test(String(audio || "").trim())) return -1;
@@ -201,12 +217,15 @@
       const checked = (b) => b.getAttribute("aria-checked") === "true";
       // his own choices are put back: ours is for this episode only
       const keepPrefs = (click) => {
-        const prefs = localStorage.getItem("vb:prefs");
+        // VidBolt saves while it handles the press, so its memory is put back at once: a later moment already held our own first press (round 44)
+        const prefs = readPrefs();
         click();
-        setTimeout(() => {
-          if (prefs === null) localStorage.removeItem("vb:prefs");
-          else localStorage.setItem("vb:prefs", prefs);
-        }, 1500);
+        const now = readPrefs();
+        for (const k of ["audio", "sub", "tsdbLang"]) {
+          if (k in prefs) now[k] = prefs[k];
+          else delete now[k];
+        }
+        writePrefs(now);
       };
       // The list can arrive some seconds after the film: looked at for up to 20 ticks.
       const switchSubsOn = (heading) => {
@@ -242,7 +261,11 @@
           }
           done = heading;
           tries = 0;
-          const i = pickJapanese(labels);
+          const i = window.__sbAnimeAudio ? pickJapanese(labels) : pickEnglish(labels, (buttons.find(checked) || {}).textContent);
+          if (!window.__sbAnimeAudio) {
+            subsDone = heading; // his subtitles are his
+            clearInterval(window.__sbAnimeAudioTimer);
+          }
           if (i >= 0 && buttons[i].getAttribute("aria-checked") !== "true") {
             keepPrefs(() => buttons[i].click());
           }
